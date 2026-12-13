@@ -17,6 +17,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Gradle project (settings.gradle) jekhane ache sheta auto-detect kore
+      # (repo root e hok ba gi-browser/ subfolder e hok, duto-tei kaj korbe)
+      - name: Find Gradle project folder
+        run: |
+          SETTINGS=$(find . -maxdepth 3 \( -name settings.gradle -o -name settings.gradle.kts \) -not -path './.git/*' | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::settings.gradle paoa jayni! Repo te settings.gradle, build.gradle, app/ folder upload korecho kina check koro."
+            echo "Repo files:"; find . -maxdepth 3 -not -path './.git/*' | head -60
+            exit 1
+          fi
+          DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Gradle project folder: $DIR"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,15 +41,18 @@ jobs:
           gradle-version: '8.9'
 
       - name: Show debug signing fingerprints (add these to Firebase)
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           keytool -list -v -keystore app/gi-debug.keystore -alias androiddebugkey -storepass android \
-            | grep -E "SHA1|SHA256" | tee -a "$GITHUB_STEP_SUMMARY"
+            | grep -E "SHA1|SHA256" | tee -a "$GITHUB_STEP_SUMMARY" || true
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Prepare release keystore
         if: env.HAS_RELEASE_KEYSTORE == 'true'
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
@@ -44,19 +61,20 @@ jobs:
           echo "RELEASE_KEY_PASSWORD=${{ secrets.RELEASE_KEY_PASSWORD }}" >> "$GITHUB_ENV"
           echo "### Release key fingerprints" >> "$GITHUB_STEP_SUMMARY"
           keytool -list -v -keystore "$RUNNER_TEMP/release.jks" -alias "${{ secrets.RELEASE_KEY_ALIAS }}" \
-            -storepass "${{ secrets.RELEASE_STORE_PASSWORD }}" | grep -E "SHA1|SHA256" >> "$GITHUB_STEP_SUMMARY"
+            -storepass "${{ secrets.RELEASE_STORE_PASSWORD }}" | grep -E "SHA1|SHA256" >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Build signed release APK
         if: env.HAS_RELEASE_KEYSTORE == 'true'
-        run: gradle assembleRelease --no-daemon
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: gi-browser-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
 
       - uses: actions/upload-artifact@v4
         if: env.HAS_RELEASE_KEYSTORE == 'true'
         with:
           name: gi-browser-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
