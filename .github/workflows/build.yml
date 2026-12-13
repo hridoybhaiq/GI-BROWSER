@@ -17,14 +17,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Gradle project (settings.gradle) jekhane ache sheta auto-detect kore
-      # (repo root e hok ba gi-browser/ subfolder e hok, duto-tei kaj korbe)
-      - name: Find Gradle project folder
+      # Repo te zip upload kora thakle auto unzip kore nei, na thakle repo-r file-i use kore
+      - name: Unzip project (if uploaded as zip) and find Gradle folder
         run: |
-          SETTINGS=$(find . -maxdepth 3 \( -name settings.gradle -o -name settings.gradle.kts \) -not -path './.git/*' | head -n 1)
+          ZIP=$(find . -maxdepth 2 -name '*.zip' -not -path './.git/*' | head -n 1)
+          if [ -n "$ZIP" ] && [ -z "$(find . -maxdepth 3 -name settings.gradle -not -path './.git/*' -not -path './_unzipped/*' | head -n 1)" ]; then
+            echo "Unzipping $ZIP"
+            mkdir -p _unzipped
+            unzip -q -o "$ZIP" -d _unzipped
+          fi
+          SETTINGS=$(find . -maxdepth 4 \( -name settings.gradle -o -name settings.gradle.kts \) -not -path './.git/*' | head -n 1)
           if [ -z "$SETTINGS" ]; then
-            echo "::error::settings.gradle paoa jayni! Repo te settings.gradle, build.gradle, app/ folder upload korecho kina check koro."
-            echo "Repo files:"; find . -maxdepth 3 -not -path './.git/*' | head -60
+            echo "::error::settings.gradle paoa jayni! Zip-er bhitore project file ache kina check koro."
+            find . -maxdepth 4 -not -path './.git/*' | head -60
             exit 1
           fi
           DIR=$(dirname "$SETTINGS")
