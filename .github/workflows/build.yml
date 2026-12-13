@@ -64,7 +64,7 @@ jobs:
           {
             echo "### Build error"
             echo '```'
-            grep -nE "error:|warning: \[|What went wrong|Execution failed|Could not |FAILED|Caused by|AAPT|Manifest merger|Duplicate class|cannot find symbol" "$GITHUB_WORKSPACE/build.log" | head -40
+            grep -E -B1 -A4 "error:|What went wrong|Execution failed|Could not |Manifest merger|Duplicate class|cannot find symbol|AAPT" "$GITHUB_WORKSPACE/build.log" | head -80
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
